@@ -52,12 +52,9 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const allRooms: Room[] = [];
       snapshot.forEach((doc) => {
-        const roomData = doc.data();
         allRooms.push({
           id: doc.id,
-          name: roomData.name,
-          members: roomData.members,
-          isDM: roomData.name.startsWith('DM:'),
+          ...(doc.data() as Omit<Room, 'id'>),
         });
       });
 
@@ -66,6 +63,7 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
       const newDmRooms = allRooms
         .filter(r => r.isDM)
         .map(room => {
+            const roomData = room as any;
             const otherMemberUsername = roomData.memberUsernames?.find((username: string) => username !== user.displayName) || 'User';
             return { ...room, name: otherMemberUsername };
         });
@@ -74,7 +72,10 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
       setLoading(false);
       
       if (!activeRoomId && allRooms.length > 0) {
-        onSelectRoom(allRooms[0]);
+        const firstRoom = newDmRooms.length > 0 ? newDmRooms[0] : publicRooms[0];
+        if (firstRoom) {
+            onSelectRoom(firstRoom);
+        }
       }
     });
 
@@ -88,8 +89,9 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
     try {
       const newRoom = await addDoc(collection(db, 'rooms'), {
         name: newRoomName,
-        members: [user.uid], // Initially, only the creator is a member
+        members: [user.uid],
         createdAt: serverTimestamp(),
+        isDM: false,
       });
       setNewRoomName('');
       setIsDialogOpen(false);
@@ -107,8 +109,6 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
         onSelectRoom(room);
         return;
     }
-    // This part is for public rooms that user is not a member of yet.
-    // For this app, we'll just let them select it. A real app might have a "join" button.
     onSelectRoom(room);
   };
 
