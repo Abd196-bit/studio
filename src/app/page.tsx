@@ -8,6 +8,7 @@ import RoomList from '@/components/chat/RoomList';
 import ChatWindow from '@/components/chat/ChatWindow';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Room } from '@/components/chat/RoomList';
+import UserList from '@/components/chat/UserList';
 
 export default function Home() {
   const { user, loading } = useAuth();
@@ -19,6 +20,10 @@ export default function Home() {
       router.push('/login');
     }
   }, [user, loading, router]);
+
+  const handleSelectRoom = (room: Room) => {
+    setActiveRoom(room);
+  };
 
   if (loading || !user) {
     return (
@@ -48,15 +53,18 @@ export default function Home() {
     <div className="flex h-screen flex-col bg-background text-foreground">
       <Header />
       <div className="flex flex-1 overflow-y-hidden border-t">
-        <RoomList onSelectRoom={setActiveRoom} activeRoomId={activeRoom?.id} />
+        <div className='flex flex-col w-64 border-r'>
+          <RoomList onSelectRoom={handleSelectRoom} activeRoomId={activeRoom?.id} />
+          <UserList onSelectRoom={handleSelectRoom} />
+        </div>
         <main className="flex flex-1 flex-col">
           {activeRoom ? (
             <ChatWindow room={activeRoom} key={activeRoom.id} />
           ) : (
             <div className="flex h-full flex-1 items-center justify-center">
               <div className="text-center">
-                <p className="text-lg text-muted-foreground">Select a room to start quacking!</p>
-                <p className="text-sm text-muted-foreground">Or create a new one.</p>
+                <p className="text-lg text-muted-foreground">Select a chat to start quacking!</p>
+                <p className="text-sm text-muted-foreground">Or invite a user to a new chat.</p>
               </div>
             </div>
           )}

@@ -1,17 +1,17 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { collection, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { PlusCircle, Loader2 } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
+import { Skeleton } from '../ui/skeleton';
 
 export interface Room {
   id: string;
   name: string;
+  members: string[];
 }
 
 interface RoomListProps {
@@ -21,17 +21,26 @@ interface RoomListProps {
 
 export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) {
   const [rooms, setRooms] = useState<Room[]>([]);
-  const [newRoomName, setNewRoomName] = useState('');
   const [loading, setLoading] = useState(true);
-  const [isCreating, setIsCreating] = useState(false);
-  const { toast } = useToast();
+  const { user } = useAuth();
 
   useEffect(() => {
+    if (!user) return;
+
+    setLoading(true);
     const roomsRef = collection(db, 'rooms');
-    const unsubscribe = onSnapshot(roomsRef, (snapshot) => {
+    const q = query(roomsRef, where('members', 'array-contains', user.uid));
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
       const loadedRooms: Room[] = [];
       snapshot.forEach((doc) => {
-        loadedRooms.push({ id: doc.id, ...doc.data() } as Room);
+        const roomData = doc.data();
+        const otherMemberUsername = roomData.memberUsernames.find((username: string) => username !== user.displayName);
+        loadedRooms.push({
+          id: doc.id,
+          name: otherMemberUsername ? `# ${otherMemberUsername}` : `# ${roomData.name}`,
+          members: roomData.members,
+        });
       });
       setRooms(loadedRooms);
       setLoading(false);
@@ -41,56 +50,18 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
     });
 
     return () => unsubscribe();
-  }, []);
-
-  const handleCreateRoom = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newRoomName.trim() === '') {
-      toast({
-        variant: 'destructive',
-        title: 'Error',
-        description: 'Room name cannot be empty.',
-      });
-      return;
-    }
-    setIsCreating(true);
-    try {
-      const roomsCollection = collection(db, 'rooms');
-      await addDoc(roomsCollection, { name: newRoomName.trim() });
-      setNewRoomName('');
-    } catch (error) {
-      toast({
-        variant: 'destructive',
-        title: 'Failed to create room',
-        description: 'Please try again.',
-      });
-    } finally {
-      setIsCreating(false);
-    }
-  };
+  }, [user, activeRoomId, onSelectRoom]);
 
   return (
     <aside className="w-64 flex-shrink-0 border-r bg-background p-4 flex flex-col">
-      <h2 className="text-lg font-semibold mb-4 text-primary">Rooms</h2>
+      <h2 className="text-lg font-semibold mb-4 text-primary">Chats</h2>
       
-      <form onSubmit={handleCreateRoom} className="flex gap-2 mb-4">
-        <Input
-          placeholder="New room name..."
-          value={newRoomName}
-          onChange={(e) => setNewRoomName(e.target.value)}
-          disabled={isCreating}
-        />
-        <Button type="submit" size="icon" variant="ghost" disabled={isCreating}>
-            {isCreating ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlusCircle className="h-4 w-4" />}
-        </Button>
-      </form>
-
       <div className="flex-1 overflow-y-auto">
         {loading ? (
           <div className="space-y-2">
-            <div className="h-8 w-full animate-pulse rounded-md bg-muted"></div>
-            <div className="h-8 w-full animate-pulse rounded-md bg-muted"></div>
-            <div className="h-8 w-full animate-pulse rounded-md bg-muted"></div>
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
           </div>
         ) : (
           <ul className="space-y-1">
@@ -104,7 +75,7 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
                     room.id === activeRoomId ? 'bg-accent text-accent-foreground' : ''
                   )}
                 >
-                  # {room.name}
+                  {room.name}
                 </Button>
               </li>
             ))}
