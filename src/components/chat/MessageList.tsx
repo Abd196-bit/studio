@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { AnimatePresence, motion } from 'framer-motion';
+import Image from 'next/image';
 
 interface Message {
   id: string;
@@ -17,6 +18,9 @@ interface Message {
     seconds: number;
     nanoseconds: number;
   } | null;
+  imageUrl?: string;
+  imageWidth?: number;
+  imageHeight?: number;
 }
 
 interface MessageListProps {
@@ -29,6 +33,7 @@ export default function MessageList({ roomId }: MessageListProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!roomId) return;
     setMessages([]);
     const messagesRef = collection(db, `rooms/${roomId}/messages`);
     const q = query(messagesRef, orderBy('timestamp', 'asc'), limit(50));
@@ -72,7 +77,7 @@ export default function MessageList({ roomId }: MessageListProps) {
               )}
               <div
                 className={cn(
-                  'max-w-xs md:max-w-md lg:max-w-lg rounded-lg px-4 py-2',
+                  'max-w-xs md:max-w-md lg:max-w-lg rounded-lg px-4 py-2 flex flex-col',
                   isCurrentUser
                     ? 'bg-primary text-primary-foreground rounded-br-none'
                     : 'bg-secondary text-secondary-foreground rounded-bl-none'
@@ -81,7 +86,18 @@ export default function MessageList({ roomId }: MessageListProps) {
                 {!isCurrentUser && (
                   <p className="text-xs font-bold text-muted-foreground mb-1">{message.username}</p>
                 )}
-                <p className="text-sm">{message.text}</p>
+                {message.text && <p className="text-sm">{message.text}</p>}
+                {message.imageUrl && (
+                    <div className='mt-2'>
+                        <Image 
+                            src={message.imageUrl} 
+                            alt="uploaded content" 
+                            width={message.imageWidth || 300}
+                            height={message.imageHeight || 200}
+                            className='rounded-md object-cover'
+                        />
+                    </div>
+                )}
               </div>
               {isCurrentUser && (
                 <Avatar className="h-8 w-8">

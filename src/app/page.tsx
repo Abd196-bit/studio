@@ -9,6 +9,7 @@ import ChatWindow from '@/components/chat/ChatWindow';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Room } from '@/components/chat/RoomList';
 import UserList from '@/components/chat/UserList';
+import { Separator } from '@/components/ui/separator';
 
 export default function Home() {
   const { user, loading } = useAuth();
@@ -55,6 +56,7 @@ export default function Home() {
       <div className="flex flex-1 overflow-y-hidden border-t">
         <div className='flex flex-col w-64 border-r'>
           <RoomList onSelectRoom={handleSelectRoom} activeRoomId={activeRoom?.id} />
+          <Separator />
           <UserList onSelectRoom={handleSelectRoom} />
         </div>
         <main className="flex flex-1 flex-col">
@@ -64,7 +66,7 @@ export default function Home() {
             <div className="flex h-full flex-1 items-center justify-center">
               <div className="text-center">
                 <p className="text-lg text-muted-foreground">Select a chat to start quacking!</p>
-                <p className="text-sm text-muted-foreground">Or invite a user to a new chat.</p>
+                <p className="text-sm text-muted-foreground">Or create a room, or invite a user to a new chat.</p>
               </div>
             </div>
           )}

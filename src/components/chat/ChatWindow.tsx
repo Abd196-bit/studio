@@ -9,7 +9,7 @@ interface ChatWindowProps {
 }
 
 export default function ChatWindow({ room }: ChatWindowProps) {
-  const roomName = room.name.startsWith('DM:') ? room.name.substring(4) : room.name;
+  const roomName = room.isDM ? `@ ${room.name}` : `# ${room.name}`;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">

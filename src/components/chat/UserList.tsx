@@ -37,6 +37,7 @@ export default function UserList({ onSelectRoom }: UserListProps) {
 
   useEffect(() => {
     if (!user) return;
+    setLoading(true);
     const usersRef = collection(db, 'users');
     const unsubscribeUsers = onSnapshot(usersRef, (snapshot) => {
       const loadedUsers: User[] = [];
@@ -49,9 +50,8 @@ export default function UserList({ onSelectRoom }: UserListProps) {
       setLoading(false);
     });
 
-    const invitesRef = collection(db, 'invites');
-    const q = query(invitesRef, where('to', '==', user.uid));
-    const unsubscribeInvites = onSnapshot(q, (snapshot) => {
+    const invitesQuery = query(collection(db, 'invites'), where('to', '==', user.uid), where('status', '==', 'pending'));
+    const unsubscribeInvites = onSnapshot(invitesQuery, (snapshot) => {
         const loadedInvites: Invite[] = [];
         snapshot.forEach((doc) => {
             loadedInvites.push({ id: doc.id, ...doc.data() } as Invite);
@@ -69,13 +69,17 @@ export default function UserList({ onSelectRoom }: UserListProps) {
   const handleInvite = async (targetUser: User) => {
     if (!user || !user.displayName) return;
     
-    // Check if a room already exists
+    // Check if a DM room already exists
     const roomsRef = collection(db, 'rooms');
-    const roomQuery = query(roomsRef, where('members', 'in', [[user.uid, targetUser.id], [targetUser.id, user.uid]]));
+    const roomQuery = query(roomsRef, 
+      where('isDM', '==', true),
+      where('members', 'array-contains', user.uid)
+    );
+    
     const roomSnapshot = await getDocs(roomQuery);
+    const existingRoom = roomSnapshot.docs.find(doc => doc.data().members.includes(targetUser.id));
 
-    if(!roomSnapshot.empty) {
-        const existingRoom = roomSnapshot.docs[0];
+    if(existingRoom) {
         onSelectRoom({ id: existingRoom.id, ...existingRoom.data() } as Room);
         toast({ title: "Chat already exists.", description: "Opening your existing chat."});
         return;
@@ -122,17 +126,20 @@ export default function UserList({ onSelectRoom }: UserListProps) {
             name: `DM: ${invite.fromUsername} & ${user.displayName}`,
             members: [invite.from, invite.to],
             memberUsernames: [invite.fromUsername, user.displayName],
-            createdAt: serverTimestamp()
+            createdAt: serverTimestamp(),
+            isDM: true,
         });
 
         await updateDoc(doc(db, 'invites', invite.id), {
             status: 'accepted'
         });
 
+        const otherUsername = invite.fromUsername;
         onSelectRoom({
             id: newRoomRef.id,
-            name: `# ${invite.fromUsername}`,
-            members: [invite.from, invite.to]
+            name: otherUsername,
+            members: [invite.from, invite.to],
+            isDM: true,
         })
 
         toast({
@@ -154,7 +161,7 @@ export default function UserList({ onSelectRoom }: UserListProps) {
   }
 
   return (
-    <aside className="w-64 flex-shrink-0 border-t bg-background p-4 flex flex-col">
+    <aside className="w-64 flex-shrink-0 bg-background p-4 flex flex-col">
       <h2 className="text-lg font-semibold mb-4 text-primary">Users & Invites</h2>
 
       <div className="flex-1 overflow-y-auto">
@@ -171,7 +178,6 @@ export default function UserList({ onSelectRoom }: UserListProps) {
               <li key={targetUser.id} className='flex items-center'>
                 <span className='flex-1 text-sm'>{targetUser.username}</span>
                 {receivedInvite ? (
-                    receivedInvite.status === 'pending' ? (
                     <AlertDialog>
                         <AlertDialogTrigger asChild>
                             <Button variant="ghost" size="icon" title="Accept Invite"><CheckCircle className="h-4 w-4 text-green-500" /></Button>
@@ -189,9 +195,6 @@ export default function UserList({ onSelectRoom }: UserListProps) {
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>
-                    ) : (
-                        <Clock className="h-4 w-4 text-muted-foreground" title="Invite accepted"/>
-                    )
                 ) : (
                     <Button variant="ghost" size="icon" onClick={() => handleInvite(targetUser)} title="Send Invite">
                         <PlusCircle className="h-4 w-4" />
