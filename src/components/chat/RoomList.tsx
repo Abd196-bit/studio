@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ref, onValue, push, set } from 'firebase/database';
+import { collection, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,17 +27,17 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
   const { toast } = useToast();
 
   useEffect(() => {
-    const roomsRef = ref(db, 'rooms');
-    const unsubscribe = onValue(roomsRef, (snapshot) => {
-      const data = snapshot.val();
+    const roomsRef = collection(db, 'rooms');
+    const unsubscribe = onSnapshot(roomsRef, (snapshot) => {
       const loadedRooms: Room[] = [];
-      if (data) {
-        for (const key in data) {
-          loadedRooms.push({ id: key, name: data[key].name });
-        }
-      }
+      snapshot.forEach((doc) => {
+        loadedRooms.push({ id: doc.id, ...doc.data() } as Room);
+      });
       setRooms(loadedRooms);
       setLoading(false);
+      if (loadedRooms.length > 0 && !activeRoomId) {
+        onSelectRoom(loadedRooms[0]);
+      }
     });
 
     return () => unsubscribe();
@@ -55,8 +55,8 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
     }
     setIsCreating(true);
     try {
-      const newRoomRef = push(ref(db, 'rooms'));
-      await set(newRoomRef, { name: newRoomName.trim() });
+      const roomsCollection = collection(db, 'rooms');
+      await addDoc(roomsCollection, { name: newRoomName.trim() });
       setNewRoomName('');
     } catch (error) {
       toast({

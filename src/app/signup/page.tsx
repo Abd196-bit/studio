@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
-import { ref, set } from 'firebase/database';
+import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { useToast } from '@/hooks/use-toast';
 import AuthForm from '@/components/auth/AuthForm';
@@ -23,7 +23,7 @@ export default function SignUpPage() {
         displayName: data.username,
       });
 
-      await set(ref(db, `users/${user.uid}`), {
+      await setDoc(doc(db, `users/${user.uid}`), {
         username: data.username,
         email: data.email,
       });

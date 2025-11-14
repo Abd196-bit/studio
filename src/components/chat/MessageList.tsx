@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
-import { ref, onChildAdded, query, limitToLast } from 'firebase/database';
+import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
@@ -13,7 +13,10 @@ interface Message {
   text: string;
   userId: string;
   username: string;
-  timestamp: number;
+  timestamp: {
+    seconds: number;
+    nanoseconds: number;
+  } | null;
 }
 
 interface MessageListProps {
@@ -27,9 +30,15 @@ export default function MessageList({ roomId }: MessageListProps) {
 
   useEffect(() => {
     setMessages([]);
-    const messagesRef = query(ref(db, `messages/${roomId}`), limitToLast(50));
-    const unsubscribe = onChildAdded(messagesRef, (snapshot) => {
-      setMessages((prev) => [...prev, { id: snapshot.key!, ...snapshot.val() }]);
+    const messagesRef = collection(db, `rooms/${roomId}/messages`);
+    const q = query(messagesRef, orderBy('timestamp', 'asc'), limit(50));
+    
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      const newMessages: Message[] = [];
+      querySnapshot.forEach((doc) => {
+        newMessages.push({ id: doc.id, ...doc.data() } as Message);
+      });
+      setMessages(newMessages);
     });
 
     return () => unsubscribe();
@@ -77,7 +86,7 @@ export default function MessageList({ roomId }: MessageListProps) {
               {isCurrentUser && (
                 <Avatar className="h-8 w-8">
                   <AvatarFallback className="bg-primary text-primary-foreground text-xs">
-                    {message.username?.charAt(0).toUpperCase()}
+                    {user?.displayName?.charAt(0).toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
               )}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ref, push, set, serverTimestamp } from 'firebase/database';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { Input } from '@/components/ui/input';
@@ -25,9 +25,8 @@ export default function MessageInput({ roomId }: MessageInputProps) {
     setIsSending(true);
 
     try {
-      const messagesRef = ref(db, `messages/${roomId}`);
-      const newMessageRef = push(messagesRef);
-      await set(newMessageRef, {
+      const messagesRef = collection(db, `rooms/${roomId}/messages`);
+      await addDoc(messagesRef, {
         text: message.trim(),
         timestamp: serverTimestamp(),
         userId: user.uid,
