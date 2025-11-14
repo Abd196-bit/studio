@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, where, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, addDoc, serverTimestamp, doc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -25,6 +25,7 @@ export interface Room {
   name: string;
   members: string[];
   isDM: boolean;
+  memberUsernames?: string[];
 }
 
 interface RoomListProps {
@@ -63,8 +64,7 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
       const newDmRooms = allRooms
         .filter(r => r.isDM)
         .map(room => {
-            const roomData = room as any;
-            const otherMemberUsername = roomData.memberUsernames?.find((username: string) => username !== user.displayName) || 'User';
+            const otherMemberUsername = room.memberUsernames?.find((username: string) => username !== user.displayName) || 'User';
             return { ...room, name: otherMemberUsername };
         });
       setDmRooms(newDmRooms);
@@ -92,10 +92,11 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
         members: [user.uid],
         createdAt: serverTimestamp(),
         isDM: false,
+        memberUsernames: [user.displayName],
       });
       setNewRoomName('');
       setIsDialogOpen(false);
-      onSelectRoom({ id: newRoom.id, name: newRoomName, members: [user.uid], isDM: false });
+      onSelectRoom({ id: newRoom.id, name: newRoomName, members: [user.uid], isDM: false, memberUsernames: [user.displayName] });
       toast({ title: 'Room created!' });
     } catch (error) {
       toast({ variant: 'destructive', title: 'Error creating room' });
@@ -105,11 +106,23 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
   };
   
   const handleJoinRoom = async (room: Room) => {
-    if (!user || room.members.includes(user.uid)) {
-        onSelectRoom(room);
+    if (!user) return;
+    
+    onSelectRoom(room);
+    if (room.members.includes(user.uid)) {
         return;
     }
-    onSelectRoom(room);
+
+    try {
+        const roomRef = doc(db, 'rooms', room.id);
+        await updateDoc(roomRef, {
+            members: arrayUnion(user.uid),
+            memberUsernames: arrayUnion(user.displayName)
+        });
+    } catch (error) {
+        console.error("Error joining room:", error);
+        toast({ variant: 'destructive', title: 'Error joining room' });
+    }
   };
 
 

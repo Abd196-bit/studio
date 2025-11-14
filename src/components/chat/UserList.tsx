@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
 import { Skeleton } from '../ui/skeleton';
-import { PlusCircle, CheckCircle, Clock } from 'lucide-react';
+import { PlusCircle, CheckCircle } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
 import type { Room } from './RoomList';
 
@@ -123,7 +123,7 @@ export default function UserList({ onSelectRoom }: UserListProps) {
     if (!user || !user.displayName) return;
     try {
         const newRoomRef = await addDoc(collection(db, 'rooms'), {
-            name: `DM: ${invite.fromUsername} & ${user.displayName}`,
+            name: `DM between ${invite.fromUsername} and ${user.displayName}`,
             members: [invite.from, invite.to],
             memberUsernames: [invite.fromUsername, user.displayName],
             createdAt: serverTimestamp(),
@@ -133,14 +133,14 @@ export default function UserList({ onSelectRoom }: UserListProps) {
         await updateDoc(doc(db, 'invites', invite.id), {
             status: 'accepted'
         });
-
-        const otherUsername = invite.fromUsername;
-        onSelectRoom({
+        
+        const newRoomData = {
             id: newRoomRef.id,
-            name: otherUsername,
+            name: invite.fromUsername,
             members: [invite.from, invite.to],
             isDM: true,
-        })
+        };
+        onSelectRoom(newRoomData as Room);
 
         toast({
             title: 'Invite Accepted!',
@@ -148,6 +148,7 @@ export default function UserList({ onSelectRoom }: UserListProps) {
         });
 
     } catch (error) {
+        console.error("Error accepting invite:", error)
         toast({
             variant: 'destructive',
             title: 'Failed to accept invite',
