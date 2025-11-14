@@ -54,10 +54,8 @@ export default function Home() {
     <div className="flex h-screen flex-col bg-background text-foreground">
       <Header />
       <div className="flex flex-1 overflow-y-hidden border-t">
-        <div className='flex flex-col w-64 border-r'>
+        <div className='flex w-64 border-r'>
           <RoomList onSelectRoom={handleSelectRoom} activeRoomId={activeRoom?.id} />
-          <Separator />
-          <UserList onSelectRoom={handleSelectRoom} />
         </div>
         <main className="flex flex-1 flex-col">
           {activeRoom ? (
@@ -71,6 +69,9 @@ export default function Home() {
             </div>
           )}
         </main>
+        <div className='flex w-64 border-l'>
+          <UserList onSelectRoom={handleSelectRoom} />
+        </div>
       </div>
     </div>
   );
