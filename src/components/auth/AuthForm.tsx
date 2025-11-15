@@ -51,7 +51,7 @@ export default function AuthForm({ isSignUp, onSubmit, isLoading }: AuthFormProp
       <CardHeader>
         <CardTitle>{isSignUp ? 'Create an account' : 'Welcome back!'}</CardTitle>
         <CardDescription>
-          {isSignUp ? 'Enter your details to join QuackChat.' : 'Sign in to continue to QuackChat.'}
+          {isSignUp ? 'Enter your details to join We Quack.' : 'Sign in to continue to We Quack.'}
         </CardDescription>
       </CardHeader>
       <CardContent>

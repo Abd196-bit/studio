@@ -14,6 +14,7 @@ import type { Room } from './RoomList';
 interface User {
   id: string;
   username: string;
+  email?: string;
 }
 
 interface Invite {
@@ -43,7 +44,8 @@ export default function UserList({ onSelectRoom }: UserListProps) {
       const loadedUsers: User[] = [];
       snapshot.forEach((doc) => {
         if (doc.id !== user.uid) {
-          loadedUsers.push({ id: doc.id, ...doc.data() } as User);
+          const data = doc.data();
+          loadedUsers.push({ id: doc.id, username: data.username, email: data.email });
         }
       });
       setUsers(loadedUsers);
@@ -139,6 +141,7 @@ export default function UserList({ onSelectRoom }: UserListProps) {
             name: invite.fromUsername,
             members: [invite.from, invite.to],
             isDM: true,
+            memberUsernames: [invite.fromUsername, user.displayName]
         };
         onSelectRoom(newRoomData as Room);
 

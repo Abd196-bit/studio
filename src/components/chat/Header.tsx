@@ -18,7 +18,7 @@ export default function Header() {
     <header className="flex items-center justify-between p-4 bg-background">
       <div className="flex items-center gap-2">
         <DuckIcon className="text-primary h-8 w-8" />
-        <h1 className="text-xl font-bold text-primary">QuackChat</h1>
+        <h1 className="text-xl font-bold text-primary">We Quack</h1>
       </div>
       <div className='flex items-center gap-4'>
         {user && <span className='text-sm text-muted-foreground'>Hi, {user.displayName}</span>}
