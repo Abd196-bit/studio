@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { collection, onSnapshot, addDoc, where, query, getDocs, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, where, query, getDocs, doc, updateDoc, serverTimestamp, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/context/AuthContext';
 import { Skeleton } from '../ui/skeleton';
-import { PlusCircle, CheckCircle } from 'lucide-react';
+import { UserPlus, MessageSquarePlus, CheckCircle } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
 import type { Room } from './RoomList';
 
@@ -50,6 +50,10 @@ export default function UserList({ onSelectRoom }: UserListProps) {
       });
       setUsers(loadedUsers);
       setLoading(false);
+    }, (error) => {
+        console.error("Error loading users: ", error);
+        toast({ variant: "destructive", title: "Could not load users." });
+        setLoading(false);
     });
 
     const invitesQuery = query(collection(db, 'invites'), where('to', '==', user.uid), where('status', '==', 'pending'));
@@ -66,7 +70,7 @@ export default function UserList({ onSelectRoom }: UserListProps) {
         unsubscribeUsers();
         unsubscribeInvites();
     };
-  }, [user]);
+  }, [user, toast]);
 
   const handleInvite = async (targetUser: User) => {
     if (!user || !user.displayName) return;
@@ -79,23 +83,28 @@ export default function UserList({ onSelectRoom }: UserListProps) {
     );
     
     const roomSnapshot = await getDocs(roomQuery);
-    const existingRoom = roomSnapshot.docs.find(doc => doc.data().members.includes(targetUser.id));
+    const existingRoomDoc = roomSnapshot.docs.find(doc => doc.data().members.includes(targetUser.id));
 
-    if(existingRoom) {
-        onSelectRoom({ id: existingRoom.id, ...existingRoom.data() } as Room);
+    if(existingRoomDoc) {
+        const existingRoom = { id: existingRoomDoc.id, ...existingRoomDoc.data() } as Room;
+        onSelectRoom(existingRoom);
         toast({ title: "Chat already exists.", description: "Opening your existing chat."});
         return;
     }
 
-    // Check if an invite already exists
+    // Check if an invite already exists either way
     const invitesRef = collection(db, 'invites');
     const inviteQuery = query(invitesRef, 
-        where('from', 'in', [user.uid, targetUser.id]),
-        where('to', 'in', [user.uid, targetUser.id])
+        where('members', 'array-contains-any', [user.uid, targetUser.id])
     );
     const inviteSnapshot = await getDocs(inviteQuery);
+    
+    const specificInvite = inviteSnapshot.docs.find(doc => {
+        const members = doc.data().members;
+        return members.includes(user.uid) && members.includes(targetUser.id);
+    });
 
-    if(!inviteSnapshot.empty) {
+    if(specificInvite) {
         toast({ title: "Invite already sent.", description: "An invite is already pending with this user." });
         return;
     }
@@ -105,6 +114,8 @@ export default function UserList({ onSelectRoom }: UserListProps) {
         from: user.uid,
         fromUsername: user.displayName,
         to: targetUser.id,
+        toUsername: targetUser.username,
+        members: [user.uid, targetUser.id], // For easier querying
         status: 'pending',
         createdAt: serverTimestamp()
       });
@@ -113,6 +124,7 @@ export default function UserList({ onSelectRoom }: UserListProps) {
         description: `Your invite to ${targetUser.username} has been sent.`,
       });
     } catch (error) {
+      console.error("Error sending invite: ", error);
       toast({
         variant: 'destructive',
         title: 'Failed to send invite',
@@ -124,26 +136,20 @@ export default function UserList({ onSelectRoom }: UserListProps) {
   const handleAcceptInvite = async (invite: Invite) => {
     if (!user || !user.displayName) return;
     try {
-        const newRoomRef = await addDoc(collection(db, 'rooms'), {
+        const newRoomData = {
             name: `DM between ${invite.fromUsername} and ${user.displayName}`,
             members: [invite.from, invite.to],
             memberUsernames: [invite.fromUsername, user.displayName],
             createdAt: serverTimestamp(),
             isDM: true,
-        });
+        };
+        const newRoomRef = await addDoc(collection(db, 'rooms'), newRoomData);
 
         await updateDoc(doc(db, 'invites', invite.id), {
             status: 'accepted'
         });
         
-        const newRoomData = {
-            id: newRoomRef.id,
-            name: invite.fromUsername,
-            members: [invite.from, invite.to],
-            isDM: true,
-            memberUsernames: [invite.fromUsername, user.displayName]
-        };
-        onSelectRoom(newRoomData as Room);
+        onSelectRoom({ id: newRoomRef.id, ...newRoomData });
 
         toast({
             title: 'Invite Accepted!',
@@ -165,32 +171,35 @@ export default function UserList({ onSelectRoom }: UserListProps) {
   }
 
   return (
-    <aside className="w-64 flex-shrink-0 bg-background p-4 flex flex-col">
-      <h2 className="text-lg font-semibold mb-4 text-primary">Users & Invites</h2>
+    <aside className="w-64 flex-shrink-0 bg-background p-2 flex flex-col border-l">
+      <h2 className="text-lg font-semibold mb-2 text-primary p-2">Users</h2>
 
       <div className="flex-1 overflow-y-auto">
         {loading ? (
-           <div className="space-y-2">
-             <Skeleton className="h-8 w-full" />
-             <Skeleton className="h-8 w-full" />
+           <div className="space-y-2 p-2">
+             <Skeleton className="h-10 w-full" />
+             <Skeleton className="h-10 w-full" />
+             <Skeleton className="h-10 w-full" />
            </div>
         ) : (
-          <ul className="space-y-1">
-            {users.map((targetUser) => {
+          <ul className="space-y-1 p-2">
+            {users.length > 0 ? users.map((targetUser) => {
                 const receivedInvite = getInviteForUser(targetUser);
                 return (
-              <li key={targetUser.id} className='flex items-center'>
-                <span className='flex-1 text-sm'>{targetUser.username}</span>
+              <li key={targetUser.id} className='flex items-center group/user-item'>
+                <span className='flex-1 text-sm truncate'>{targetUser.username}</span>
                 {receivedInvite ? (
                     <AlertDialog>
                         <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon" title="Accept Invite"><CheckCircle className="h-4 w-4 text-green-500" /></Button>
+                            <Button variant="ghost" size="icon" title={`Accept invite from ${receivedInvite.fromUsername}`}>
+                                <CheckCircle className="h-5 w-5 text-green-500" />
+                            </Button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                             <AlertDialogHeader>
                             <AlertDialogTitle>Accept chat invite from {receivedInvite.fromUsername}?</AlertDialogTitle>
                             <AlertDialogDescription>
-                                This will create a private chat room between you and {receivedInvite.fromUsername}.
+                                This will create a private chat between you and {receivedInvite.fromUsername}.
                             </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
@@ -200,12 +209,14 @@ export default function UserList({ onSelectRoom }: UserListProps) {
                         </AlertDialogContent>
                     </AlertDialog>
                 ) : (
-                    <Button variant="ghost" size="icon" onClick={() => handleInvite(targetUser)} title="Send Invite">
-                        <PlusCircle className="h-4 w-4" />
+                    <Button variant="ghost" size="icon" onClick={() => handleInvite(targetUser)} title={`Invite ${targetUser.username} to chat`}>
+                        <MessageSquarePlus className="h-5 w-5" />
                     </Button>
                 )}
               </li>
-            )})}
+            )}) : (
+                <p className='text-sm text-center text-muted-foreground p-4'>No other users found.</p>
+            )}
           </ul>
         )}
       </div>

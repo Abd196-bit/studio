@@ -59,77 +59,103 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
         });
       });
 
-      setPublicRooms(allRooms.filter(r => !r.isDM));
+      const publicRooms = allRooms.filter(r => !r.isDM);
+      const dmRooms = allRooms.filter(r => r.isDM);
+
+      const processedDmRooms = dmRooms.map(room => {
+        const otherMemberUsername = room.memberUsernames?.find(username => username !== user.displayName) || 'User';
+        return { ...room, name: otherMemberUsername };
+      });
       
-      const newDmRooms = allRooms
-        .filter(r => r.isDM)
-        .map(room => {
-            const otherMemberUsername = room.memberUsernames?.find((username: string) => username !== user.displayName) || 'User';
-            return { ...room, name: otherMemberUsername };
-        });
-      setDmRooms(newDmRooms);
-      
+      setPublicRooms(publicRooms);
+      setDmRooms(processedDmRooms);
       setLoading(false);
       
       if (!activeRoomId && allRooms.length > 0) {
-        const firstRoom = newDmRooms.length > 0 ? newDmRooms[0] : publicRooms[0];
+        const firstRoom = processedDmRooms.length > 0 ? processedDmRooms[0] : publicRooms[0];
         if (firstRoom) {
             onSelectRoom(firstRoom);
         }
+      } else if (!activeRoomId && allRooms.length > 0) {
+        const roomToSelect = allRooms.find(r => r.id === activeRoomId) || allRooms[0];
+        onSelectRoom(roomToSelect);
       }
+
+    }, (error) => {
+        console.error("Error fetching rooms: ", error);
+        toast({variant: 'destructive', title: "Error loading rooms"});
+        setLoading(false);
     });
 
     return () => unsubscribe();
-  }, [user, onSelectRoom, activeRoomId]);
+  }, [user, onSelectRoom]);
 
   const handleCreateRoom = async () => {
-    if (newRoomName.trim() === '' || !user) return;
+    if (newRoomName.trim() === '' || !user || !user.displayName) return;
     setIsCreating(true);
 
     try {
-      const newRoom = await addDoc(collection(db, 'rooms'), {
+      const newRoomData = {
         name: newRoomName,
         members: [user.uid],
+        memberUsernames: [user.displayName],
         createdAt: serverTimestamp(),
         isDM: false,
-        memberUsernames: [user.displayName],
-      });
+      };
+      const newRoomRef = await addDoc(collection(db, 'rooms'), newRoomData);
+      
       setNewRoomName('');
       setIsDialogOpen(false);
-      onSelectRoom({ id: newRoom.id, name: newRoomName, members: [user.uid], isDM: false, memberUsernames: [user.displayName] });
+      onSelectRoom({ id: newRoomRef.id, ...newRoomData });
       toast({ title: 'Room created!' });
     } catch (error) {
+      console.error("Error creating room: ", error);
       toast({ variant: 'destructive', title: 'Error creating room' });
     } finally {
       setIsCreating(false);
     }
   };
   
-  const handleJoinRoom = async (room: Room) => {
-    if (!user) return;
+  const handleJoinAndSelectRoom = async (room: Room) => {
+    if (!user || !user.displayName) return;
     
+    // Always select the room first for immediate UI feedback
     onSelectRoom(room);
-    if (room.members.includes(user.uid)) {
-        return;
-    }
 
-    try {
-        const roomRef = doc(db, 'rooms', room.id);
-        await updateDoc(roomRef, {
-            members: arrayUnion(user.uid),
-            memberUsernames: arrayUnion(user.displayName)
-        });
-    } catch (error) {
-        console.error("Error joining room:", error);
-        toast({ variant: 'destructive', title: 'Error joining room' });
+    // If user is not a member, join the room
+    if (!room.members.includes(user.uid)) {
+        try {
+            const roomRef = doc(db, 'rooms', room.id);
+            await updateDoc(roomRef, {
+                members: arrayUnion(user.uid),
+                memberUsernames: arrayUnion(user.displayName)
+            });
+            toast({ title: `Joined #${room.name}`});
+        } catch (error) {
+            console.error("Error joining room:", error);
+            toast({ variant: 'destructive', title: 'Error joining room' });
+        }
     }
   };
 
+  const RoomButton = ({ room, isDM }: { room: Room, isDM: boolean}) => (
+    <Button
+      onClick={() => isDM ? onSelectRoom(room) : handleJoinAndSelectRoom(room)}
+      variant="ghost"
+      className={cn(
+        'w-full justify-start text-left h-auto py-2 px-2',
+        room.id === activeRoomId ? 'bg-accent text-accent-foreground' : ''
+      )}
+    >
+      {isDM ? <span className='mr-2'>@</span> : <MessageSquare className="mr-2 h-4 w-4 flex-shrink-0" />}
+      <span className="truncate">{room.name}</span>
+    </Button>
+  );
 
   return (
-    <aside className="w-64 flex-shrink-0 bg-background p-4 flex flex-col">
-      <div className="flex items-center justify-between mb-2">
-        <h2 className="text-lg font-semibold text-primary">Rooms</h2>
+    <aside className="w-64 flex-shrink-0 bg-background p-2 flex flex-col border-r">
+      <div className="flex items-center justify-between p-2">
+        <h2 className="text-lg font-semibold text-primary">Chats</h2>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button variant="ghost" size="icon">
@@ -151,57 +177,45 @@ export default function RoomList({ onSelectRoom, activeRoomId }: RoomListProps) 
             />
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancel</Button>
-              <Button onClick={handleCreateRoom} disabled={isCreating}>Create</Button>
+              <Button onClick={handleCreateRoom} disabled={isCreating || !newRoomName.trim()}>Create</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
       
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto space-y-2">
         {loading ? (
-          <div className="space-y-2">
+          <div className="space-y-2 p-2">
+            <Skeleton className="h-8 w-full" />
             <Skeleton className="h-8 w-full" />
             <Skeleton className="h-8 w-full" />
             <Skeleton className="h-8 w-full" />
           </div>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground px-2 pt-2">Public Rooms</p>
-            <ul className="space-y-1 p-2">
-              {publicRooms.map((room) => (
-                <li key={room.id}>
-                  <Button
-                    onClick={() => handleJoinRoom(room)}
-                    variant="ghost"
-                    className={cn(
-                      'w-full justify-start',
-                      room.id === activeRoomId ? 'bg-accent text-accent-foreground' : ''
-                    )}
-                  >
-                    <MessageSquare className="mr-2 h-4 w-4" />
-                    {room.name}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-            <p className="text-sm text-muted-foreground px-2 pt-2">Direct Messages</p>
-            <ul className="space-y-1 p-2">
-              {dmRooms.map((room) => (
-                <li key={room.id}>
-                  <Button
-                    onClick={() => onSelectRoom(room)}
-                    variant="ghost"
-                    className={cn(
-                      'w-full justify-start',
-                      room.id === activeRoomId ? 'bg-accent text-accent-foreground' : ''
-                    )}
-                  >
-                    <span className='mr-2'>@</span>
-                    {room.name}
-                  </Button>
-                </li>
-              ))}
-            </ul>
+            {dmRooms.length > 0 && (
+                <div>
+                    <p className="text-xs text-muted-foreground px-2 pt-2 mb-1 font-semibold uppercase">Direct Messages</p>
+                    <ul className="space-y-1 p-2">
+                        {dmRooms.map((room) => (
+                            <li key={room.id}><RoomButton room={room} isDM={true} /></li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+            {publicRooms.length > 0 && (
+                <div>
+                    <p className="text-xs text-muted-foreground px-2 pt-2 mb-1 font-semibold uppercase">Public Rooms</p>
+                    <ul className="space-y-1 p-2">
+                    {publicRooms.map((room) => (
+                        <li key={room.id}><RoomButton room={room} isDM={false} /></li>
+                    ))}
+                    </ul>
+                </div>
+            )}
+            {dmRooms.length === 0 && publicRooms.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center p-4">No chats yet. Create a room or start a chat with a user!</p>
+            )}
           </>
         )}
       </div>
